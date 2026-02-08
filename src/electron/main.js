@@ -30,29 +30,12 @@ function createMenu(mainWindow) {
         },
       ],
     },
-    {
-      label: "Folder",
-      submenu: [
-        {
-          label: "Open Folder",
-          click: () => {
-            console.log("Menu: open-folder clicked");
-            mainWindow.webContents.send("menu:open-folder");
-          },
-        },
-        {
-          label: "Clear Folder",
-          click: () => {
-            mainWindow.webContents.send("menu:clear-folder");
-          },
-        },
-      ],
-    },
   ];
 
   const menu = Menu.buildFromTemplate(template)
   Menu.setApplicationMenu(menu)
 }
+
 function createWindow() {
   const mainWindow = new BrowserWindow({
     width: 1000,
@@ -70,7 +53,6 @@ function createWindow() {
 
 app.whenReady().then(() => {
   createWindow();
-
   app.on("activate", function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   })
@@ -83,11 +65,8 @@ app.on("window-all-closed", function () {
 ipcMain.handle("open-image-dialog", async () => {
   const result = await dialog.showOpenDialog({
     properties: ["openFile"],
-    filters: [
-      { name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp"] }
-    ]
+    filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp"] }],
   });
-
   if (result.canceled) return null;
   return result.filePaths[0];
 });

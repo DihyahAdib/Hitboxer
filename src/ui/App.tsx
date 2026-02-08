@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Slider from "@mui/material/Slider";
 import {
   ImageOff,
@@ -76,10 +76,10 @@ function App() {
   const [hitboxX, setHitboxX] = useState<number>(hitboxAttributes.x);
   const [hitboxY, setHitboxY] = useState<number>(hitboxAttributes.y);
   const [hitboxWidth, setHitboxWidth] = useState<number>(
-    hitboxAttributes.width
+    hitboxAttributes.width,
   );
   const [hitboxHeight, setHitboxHeight] = useState<number>(
-    hitboxAttributes.height
+    hitboxAttributes.height,
   );
   const [exitingHitboxIds, setExitingHitboxIds] = useState<number[]>([]);
   const [enteringHitboxIds, setEnteringHitboxIds] = useState<number[]>([]);
@@ -92,7 +92,7 @@ function App() {
 
   const [hitboxOffset, setHitboxOffset] = useState<Offset>({ x: 0, y: 0 });
   const [currentHitboxModal, setCurrentHitboxModal] = useState<number | null>(
-    null
+    null,
   );
 
   const [openSettings, setOpenSettings] = useState(false);
@@ -104,7 +104,6 @@ function App() {
   const handleHitboxMouseDown = (e: React.MouseEvent, id: number) => {
     dragStartRef.current = { x: e.clientX, y: e.clientY };
     setIsDragAction(false);
-
     setDraggingHitboxId(id);
     startDrag(e, "hitbox");
   };
@@ -185,7 +184,7 @@ function App() {
     setTimeout(() => {
       setHitboxes((prev) => prev.filter((w) => w.id !== id));
       setExitingHitboxIds((prev) =>
-        prev.filter((exitingId) => exitingId !== id)
+        prev.filter((exitingId) => exitingId !== id),
       );
     }, ANIMATION_DURATION);
   }
@@ -226,7 +225,7 @@ function App() {
 
       setTimeout(() => {
         setEnteringHitboxIds((prev) =>
-          prev.filter((enteringId) => enteringId !== newId)
+          prev.filter((enteringId) => enteringId !== newId),
         );
       }, ANIMATION_DURATION);
 
@@ -236,24 +235,72 @@ function App() {
     setHitboxY((prevY) => prevY + 90);
   }
 
-  async function handleOpen() {
-    const newFilePath = await window.electronAPI.openImageDialog();
-    if (!newFilePath) return;
+  const hasRegisteredListeners = useRef(false);
 
-    setFilePath(newFilePath);
+  // useEffect(() => {
+  //   const cb = async (_event: any) => {
+  //     const newFilePath = await window.electronAPI.openImageDialog();
+  //     if (!newFilePath) return;
+  //     setFilePath(newFilePath);
+  //     const blobUrl = window.electronAPI.loadImage(newFilePath);
+  //     setImgPath(blobUrl);
+  //   };
 
-    const blobUrl = window.electronAPI.loadImage(newFilePath);
-    setImgPath(blobUrl);
-  }
+  //   window.electronAPI.onAddImage(cb);
+  //   return () => window.electronAPI.offAddImage(cb);
+  // }, []);
 
-  async function handleClose() {
-    if (filePath) {
-      console.log("The file path is:", filePath);
+  // useEffect(() => {
+  //   const cb = (_event: any) => {
+  //     setImgPath(null);
+  //     setFilePath(null);
+  //   };
+
+  //   window.electronAPI.onRemoveImage(cb);
+  //   return () => window.electronAPI.offRemoveImage(cb);
+  // }, []);
+
+  useEffect(() => {
+    // Prevent double registration in StrictMode
+    if (hasRegisteredListeners.current) return;
+    hasRegisteredListeners.current = true;
+
+    const addImageCb = async (_event: any) => {
+      const newFilePath = await window.electronAPI.openImageDialog();
+      if (!newFilePath) return;
+      setFilePath(newFilePath);
+      const blobUrl = window.electronAPI.loadImage(newFilePath);
+      setImgPath(blobUrl);
+    };
+
+    const removeImageCb = (_event: any) => {
       setImgPath(null);
       setFilePath(null);
-      setImgSize({ width: 0, height: 0 });
-    }
-  }
+    };
+
+    window.electronAPI.onAddImage(addImageCb);
+    window.electronAPI.onRemoveImage(removeImageCb);
+
+    return () => {
+      window.electronAPI.offAddImage(addImageCb);
+      window.electronAPI.offRemoveImage(removeImageCb);
+      hasRegisteredListeners.current = false;
+    };
+  }, []);
+
+  // Old handlers for jsx buttons
+  const handleOpen = useCallback(async () => {
+    const newFilePath = await window.electronAPI.openImageDialog();
+    if (!newFilePath) return;
+    setFilePath(newFilePath);
+    const blobUrl = window.electronAPI.loadImage(newFilePath);
+    setImgPath(blobUrl);
+  }, []);
+
+  const handleClose = useCallback(() => {
+    setImgPath(null);
+    setFilePath(null);
+  }, []);
 
   function handleImageLoad(e: React.SyntheticEvent<HTMLImageElement>) {
     const { naturalWidth, naturalHeight } = e.currentTarget;
@@ -267,8 +314,8 @@ function App() {
     const className = atMax
       ? "scale-max"
       : sameScales
-      ? "same-scales"
-      : "base-color";
+        ? "same-scales"
+        : "base-color";
 
     return (
       <>
@@ -302,32 +349,6 @@ function App() {
       setOpenSettings(true);
     }
   };
-
-  useEffect(() => {
-    const handler = () => {
-      handleOpen();
-    };
-
-    window.electronAPI.onAddImage(handler);
-
-    return () => {
-      // You'll need to add this to preload.js
-      window.electronAPI.offAddImage?.(handler);
-    };
-  }, []);
-
-  useEffect(() => {
-    const handler = () => {
-      handleClose();
-    };
-
-    window.electronAPI.onRemoveImage(handler);
-
-    return () => {
-      // You'll need to add this to preload.js
-      window.electronAPI.offRemoveImage?.(handler);
-    };
-  }, []);
 
   useEffect(() => {
     if (isDragging !== "modal") return;
@@ -374,8 +395,8 @@ function App() {
 
       setHitboxes((prevHitboxes) =>
         prevHitboxes.map((h) =>
-          h.id === draggingHitboxId ? { ...h, origin_x: X, origin_y: Y } : h
-        )
+          h.id === draggingHitboxId ? { ...h, origin_x: X, origin_y: Y } : h,
+        ),
       );
     };
 
@@ -441,8 +462,8 @@ function App() {
                   const v = Number(e.target.value);
                   setHitboxes((prev) =>
                     prev.map((h) =>
-                      h.id === currentHitboxModal ? { ...h, origin_x: v } : h
-                    )
+                      h.id === currentHitboxModal ? { ...h, origin_x: v } : h,
+                    ),
                   );
                 }}
               />
@@ -456,8 +477,8 @@ function App() {
                     prev.map((h) =>
                       h.id === currentHitboxModal
                         ? { ...h, origin_x: hitboxAttributes.x }
-                        : h
-                    )
+                        : h,
+                    ),
                   )
                 }
               />
@@ -478,8 +499,8 @@ function App() {
                   const v = Number(e.target.value);
                   setHitboxes((prev) =>
                     prev.map((h) =>
-                      h.id === currentHitboxModal ? { ...h, origin_y: v } : h
-                    )
+                      h.id === currentHitboxModal ? { ...h, origin_y: v } : h,
+                    ),
                   );
                 }}
               />
@@ -493,8 +514,8 @@ function App() {
                     prev.map((h) =>
                       h.id === currentHitboxModal
                         ? { ...h, origin_y: hitboxAttributes.y }
-                        : h
-                    )
+                        : h,
+                    ),
                   )
                 }
               />
@@ -517,8 +538,8 @@ function App() {
                   const v = Number(e.target.value);
                   setHitboxes((prev) =>
                     prev.map((h) =>
-                      h.id === currentHitboxModal ? { ...h, width: v } : h
-                    )
+                      h.id === currentHitboxModal ? { ...h, width: v } : h,
+                    ),
                   );
                 }}
               />
@@ -532,8 +553,8 @@ function App() {
                     prev.map((h) =>
                       h.id === currentHitboxModal
                         ? { ...h, width: hitboxAttributes.width }
-                        : h
-                    )
+                        : h,
+                    ),
                   )
                 }
               />
@@ -554,8 +575,8 @@ function App() {
                   const v = Number(e.target.value);
                   setHitboxes((prev) =>
                     prev.map((h) =>
-                      h.id === currentHitboxModal ? { ...h, height: v } : h
-                    )
+                      h.id === currentHitboxModal ? { ...h, height: v } : h,
+                    ),
                   );
                 }}
               />
@@ -569,8 +590,8 @@ function App() {
                     prev.map((h) =>
                       h.id === currentHitboxModal
                         ? { ...h, height: hitboxAttributes.height }
-                        : h
-                    )
+                        : h,
+                    ),
                   )
                 }
               />
