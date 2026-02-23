@@ -235,35 +235,14 @@ function App() {
     setHitboxY((prevY) => prevY + 90);
   }
 
-  const hasRegisteredListeners = useRef(false);
-
-  // useEffect(() => {
-  //   const cb = async (_event: any) => {
-  //     const newFilePath = await window.electronAPI.openImageDialog();
-  //     if (!newFilePath) return;
-  //     setFilePath(newFilePath);
-  //     const blobUrl = window.electronAPI.loadImage(newFilePath);
-  //     setImgPath(blobUrl);
-  //   };
-
-  //   window.electronAPI.onAddImage(cb);
-  //   return () => window.electronAPI.offAddImage(cb);
-  // }, []);
-
-  // useEffect(() => {
-  //   const cb = (_event: any) => {
-  //     setImgPath(null);
-  //     setFilePath(null);
-  //   };
-
-  //   window.electronAPI.onRemoveImage(cb);
-  //   return () => window.electronAPI.offRemoveImage(cb);
-  // }, []);
+  const callbacksRef = useRef<{
+    addImageCb?: (event: any) => Promise<void>;
+    removeImageCb?: (event: any) => void;
+  }>({});
 
   useEffect(() => {
-    // Prevent double registration in StrictMode
-    if (hasRegisteredListeners.current) return;
-    hasRegisteredListeners.current = true;
+    // Only register listeners once and maintain references for cleanup
+    if (callbacksRef.current.addImageCb) return;
 
     const addImageCb = async (_event: any) => {
       const newFilePath = await window.electronAPI.openImageDialog();
@@ -278,13 +257,19 @@ function App() {
       setFilePath(null);
     };
 
+    callbacksRef.current.addImageCb = addImageCb;
+    callbacksRef.current.removeImageCb = removeImageCb;
+
     window.electronAPI.onAddImage(addImageCb);
     window.electronAPI.onRemoveImage(removeImageCb);
 
     return () => {
-      window.electronAPI.offAddImage(addImageCb);
-      window.electronAPI.offRemoveImage(removeImageCb);
-      hasRegisteredListeners.current = false;
+      if (callbacksRef.current.addImageCb) {
+        window.electronAPI.offAddImage(callbacksRef.current.addImageCb);
+      }
+      if (callbacksRef.current.removeImageCb) {
+        window.electronAPI.offRemoveImage(callbacksRef.current.removeImageCb);
+      }
     };
   }, []);
 
@@ -1002,5 +987,6 @@ function App() {
     </div>
   );
 }
+
 
 export default App;
